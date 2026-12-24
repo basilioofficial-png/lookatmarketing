@@ -1,0 +1,38 @@
+name: Проверка публикации
+on:
+  push:
+    branches: [main]
+    paths:
+      - index.html
+      - .github/workflows/verify-site.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: verify-lookatmarketing
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Сверка главной страницы с index.html
+        shell: bash
+        run: |
+          set -eu
+          url='https://lookatmarketing.ru/'
+          end=$((SECONDS + 600))
+          while true; do
+            if curl -fsS --compressed --max-time 20 -H 'Cache-Control: no-cache' "$url" -o "$RUNNER_TEMP/live.html" && cmp -s index.html "$RUNNER_TEMP/live.html"; then
+              echo "Подтверждено: $url совпадает с $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if (( SECONDS >= end )); then break; fi
+            echo "Ждём публикацию на REG.RU"
+            sleep 30
+          done
+          echo "::error::За 10 минут не удалось подтвердить публикацию $GITHUB_SHA на $url. Проверьте CRON и журнал на хостинге."
+          exit 1
